@@ -16,14 +16,20 @@ dependencies = [
     "typer>=0.29",
 ]
 
+[project.optional-dependencies]
+# The demo shop API, which `mutate` starts. Development installs get it through the dev group.
+demo = [
+    "fastapi>=0.165",
+    "uvicorn>=0.55",
+]
+
 [project.scripts]
 api-test-agent = "api_test_agent.cli:app"
 
 [dependency-groups]
 dev = [
-    "fastapi>=0.165",
+    "api-test-agent[demo]",
     "ruff>=0.17",
-    "uvicorn>=0.55",
 ]
 
 [build-system]

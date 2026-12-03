@@ -22,7 +22,7 @@ def client():
     """An HTTP client for API_BASE_URL. The suite never guesses its target."""
     base_url = os.environ.get("API_BASE_URL")
     if not base_url:
-        pytest.exit("Set API_BASE_URL to the address of the API under test.")
+        pytest.fail("Set API_BASE_URL to the address of the API under test.", pytrace=False)
     with httpx2.Client(base_url=base_url, timeout=10.0) as http:
         yield http
 

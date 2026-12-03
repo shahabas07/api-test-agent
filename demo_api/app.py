@@ -142,10 +142,6 @@ def create_app(faults: frozenset[str] = frozenset()) -> FastAPI:
             del body["created_at"]
         return body
 
-    @app.get("/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok"}
-
     @app.get("/products")
     def list_products(category: str | None = None) -> list[dict[str, Any]]:
         if "slow_response" in faults:

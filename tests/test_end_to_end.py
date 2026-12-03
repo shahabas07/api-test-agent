@@ -21,8 +21,8 @@ def test_the_suite_fails_when_the_api_regresses(example_suite):
 
     failures = {case.name: case.message for case in result.cases if case.outcome == "failed"}
     assert len(failures) == 5
-    assert all(name.startswith("test_orders::") for name in failures)
-    message = failures["test_orders::test_get_orders_returns_200"]
+    assert all(name.startswith("test_api_orders::") for name in failures)
+    message = failures["test_api_orders::test_get_orders_returns_200"]
     assert "$[0]: 'created_at' is a required property" in message
 
 
@@ -35,6 +35,10 @@ def test_the_committed_example_suite_is_up_to_date(example_har):
     """
     expected = generate_suite(infer_model(load_har(example_har).exchanges))
     suite_dir = example_har.parent / "suite"
-    committed = {path.name: path.read_text() for path in suite_dir.iterdir() if path.is_file()}
+    committed = {
+        path.name: path.read_text(encoding="utf-8")
+        for path in suite_dir.iterdir()
+        if path.suffix in {".py", ".json", ".ini"}  # not .DS_Store, __pycache__ and the like
+    }
 
     assert committed == expected

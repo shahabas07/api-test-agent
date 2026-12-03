@@ -27,5 +27,5 @@ def example_suite(tmp_path, example_har) -> Path:
 @pytest.fixture(scope="session")
 def demo_api_url() -> Iterator[str]:
     """The base URL of a demo API without faults, shared by the whole test session."""
-    with serve_app(DEMO_APP) as base_url:
+    with serve_app(DEMO_APP, env={"FAULTS": ""}) as base_url:
         yield base_url

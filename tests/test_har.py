@@ -60,6 +60,12 @@ def test_json_media_types_are_recognised(mime_type):
     assert len(parse_har(har(entry(mime_type=mime_type))).exchanges) == 1
 
 
+def test_escaped_characters_outside_the_basic_plane_are_decoded():
+    result = parse_har(har(entry(text='{"note": "\\ud83c\\udf81 gift"}')))
+
+    assert result.exchanges[0].response_body == {"note": "\U0001f381 gift"}
+
+
 def test_base64_encoded_bodies_are_decoded():
     encoded = base64.b64encode(b'{"id": 7}').decode()
     raw = entry()
@@ -76,6 +82,9 @@ def test_non_api_traffic_is_skipped_and_counted():
             entry("http://api.test/logo.png", mime_type="image/png", text=None),
             entry(text=""),
             entry(text="{not json"),
+            entry(text='{"total": NaN}'),
+            entry(text='{"total": 1e999}'),
+            entry(text='{"name": "\\ud800"}'),
             entry(method="POST", post_data=form),
             entry(),
         )
@@ -85,23 +94,35 @@ def test_non_api_traffic_is_skipped_and_counted():
     assert result.skipped == {
         "non-JSON response": 2,
         "empty response body": 1,
-        "invalid JSON response body": 1,
+        "invalid JSON response body": 4,
         "non-JSON request body": 1,
     }
 
 
-def test_base_url_keeps_only_matching_calls():
+def test_an_origin_keeps_only_calls_to_that_server():
     result = parse_har(
         har(
             entry("http://api.test/orders"),
             entry("http://api.test:8080/orders"),
             entry("http://cdn.test/config.json"),
         ),
-        base_url="http://api.test/",
+        origin="http://api.test/",
     )
 
     assert [exchange.origin for exchange in result.exchanges] == ["http://api.test"]
-    assert result.skipped == {"outside the base URL": 2}
+    assert result.skipped == {"different origin": 2}
+
+
+@pytest.mark.parametrize("origin", ["api.test", "http://api.test/v1", "http://api.test?x=1"])
+def test_an_origin_must_be_just_scheme_host_and_port(origin):
+    with pytest.raises(ValueError, match="an origin looks like"):
+        parse_har(har(entry()), origin=origin)
+
+
+def test_credentials_in_the_url_are_dropped():
+    result = parse_har(har(entry("https://ada:s3cret@api.test/orders/1")))
+
+    assert result.exchanges[0].origin == "https://api.test"
 
 
 def test_malformed_har_is_rejected():

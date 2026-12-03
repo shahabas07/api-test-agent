@@ -48,7 +48,7 @@ class MutationReport(BaseModel):
         return self.killed / len(self.results) if self.results else 0.0
 
 
-class BaselineFailedError(Exception):
+class BaselineFailedError(RuntimeError):
     """The suite fails against the app without faults, so a kill rate would mean nothing."""
 
 
@@ -60,7 +60,10 @@ def measure_kill_rate(
     ``faults`` maps each fault name to a description. A fault is switched on by
     starting the app with ``fault_variable`` set to its name.
     """
-    with serve_app(app) as base_url:
+    if not faults:
+        raise ValueError("choose at least one fault to inject")
+    # The baseline sets the variable too, so a value left in the shell cannot leak in.
+    with serve_app(app, env={fault_variable: ""}) as base_url:
         baseline = run_suite(suite_dir, base_url, quiet=True)
     if not baseline.ok:
         raise BaselineFailedError(
@@ -97,7 +100,11 @@ def serve_app(app: str, env: Mapping[str, str] | None = None) -> Iterator[str]:
             yield f"http://127.0.0.1:{port}"
         finally:
             server.terminate()
-            server.wait(timeout=10)
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
 
 
 def render_kill_table(report: MutationReport) -> str:
@@ -123,6 +130,9 @@ def render_kill_table(report: MutationReport) -> str:
 
 
 def _free_port() -> int:
+    # The port is free now but is only taken when uvicorn starts, so in rare cases
+    # another process gets it first. uvicorn then exits with "address already in
+    # use", which _wait_until_listening reports.
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         return probe.getsockname()[1]

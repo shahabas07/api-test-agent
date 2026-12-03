@@ -7,10 +7,12 @@ invariants" that are rarely wrong in practice:
 * lists that were never empty must stay non-empty,
 * numbers that were never negative must stay non-negative,
 * strings that were never blank must stay non-blank,
-* short, repeating string values (such as a status) form an enum.
+* a field that repeatedly took one of a few word-like values (such as an
+  order status) must keep taking one of them.
 
-Constraints that overfit a small sample, such as exact values or the observed
-min/max of a number, are deliberately not inferred.
+Constraints that overfit a small sample are deliberately not inferred: exact
+values, the observed min/max of a number, or "integer" just because every
+recorded number happened to be whole.
 """
 
 import re
@@ -27,10 +29,13 @@ MAX_EXAMPLES = 5
 """Distinct recorded requests kept per endpoint and status code, for the tests to replay."""
 
 # A string field is enum-like when it was observed at least ENUM_MIN_OBSERVATIONS
-# times, took at most ENUM_MAX_VALUES distinct values, each value was seen at least
-# twice on average, and no value contains whitespace (which suggests free text).
+# times, took between 2 and ENUM_MAX_VALUES distinct values, each value was seen
+# at least twice on average, and every value looks like a word or code ("paid",
+# "in_stock", "EUR"). A single repeated value is a constant, not an enum, and
+# names, emails, dates and tokens never match the word pattern.
 ENUM_MIN_OBSERVATIONS = 4
 ENUM_MAX_VALUES = 5
+_ENUM_VALUE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,31}")
 
 _ID_SEGMENT = re.compile(r"\d+|[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 _METHOD_ORDER = {"GET": 0, "POST": 1, "PUT": 2, "PATCH": 3, "DELETE": 4}
@@ -72,20 +77,20 @@ class ApiModel(BaseModel):
 
 def infer_model(exchanges: Iterable[Exchange]) -> ApiModel:
     """Group exchanges by endpoint and status code and infer a response schema for each group."""
-    unique = list({exchange.model_dump_json(): exchange for exchange in exchanges}.values())
-    if not unique:
+    exchanges = list(exchanges)
+    if not exchanges:
         raise ValueError("there are no exchanges to infer from")
-    origins = sorted({exchange.origin for exchange in unique})
+    origins = sorted({exchange.origin for exchange in exchanges})
     if len(origins) > 1:
         raise ValueError(
             f"the exchanges come from {len(origins)} origins ({', '.join(origins)}); "
-            "import again with --base-url to pick one"
+            "import again with --origin to pick one"
         )
 
     groups: dict[tuple[str, str], dict[int, list[Exchange]]] = defaultdict(
         lambda: defaultdict(list)
     )
-    for exchange in unique:
+    for exchange in exchanges:
         groups[exchange.method, template_path(exchange.path)][exchange.status].append(exchange)
 
     endpoints = [
@@ -127,9 +132,6 @@ def infer_schema(samples: Sequence[JsonValue]) -> dict[str, Any]:
     by_type: dict[str, list[Any]] = defaultdict(list)
     for sample in samples:
         by_type[_json_type(sample)].append(sample)
-    if "integer" in by_type and "number" in by_type:
-        by_type["number"].extend(by_type.pop("integer"))
-
     schemas = [_schema_for_type(json_type, values) for json_type, values in by_type.items()]
     if not schemas:
         return {}
@@ -146,8 +148,10 @@ def load_model(path: Path) -> ApiModel:
 
 
 def _response_shape(status: int, exchanges: list[Exchange]) -> ResponseShape:
+    # The same call recorded twice is one piece of evidence, not two.
+    unique = {exchange.model_dump_json(): exchange for exchange in exchanges}.values()
     examples: dict[str, RequestExample] = {}
-    for exchange in exchanges:
+    for exchange in unique:
         example = RequestExample(
             path=exchange.path, query=exchange.query, body=exchange.request_body
         )
@@ -155,20 +159,20 @@ def _response_shape(status: int, exchanges: list[Exchange]) -> ResponseShape:
     return ResponseShape(
         status=status,
         observations=len(exchanges),
-        body_schema=infer_schema([exchange.response_body for exchange in exchanges]),
+        body_schema=infer_schema([exchange.response_body for exchange in unique]),
         examples=list(examples.values())[:MAX_EXAMPLES],
     )
 
 
 def _json_type(value: JsonValue) -> str:
-    # bool is checked before int because bool is a subclass of int in Python.
+    # bool is checked before numbers because bool is a subclass of int in Python.
+    # Whole numbers are not typed "integer": JSON has one number type, and
+    # serialisers disagree on whether to write 8 or 8.0.
     if value is None:
         return "null"
     if isinstance(value, bool):
         return "boolean"
-    if isinstance(value, int):
-        return "integer"
-    if isinstance(value, float):
+    if isinstance(value, int | float):
         return "number"
     if isinstance(value, str):
         return "string"
@@ -199,7 +203,7 @@ def _schema_for_type(json_type: str, values: list[Any]) -> dict[str, Any]:
             schema["enum"] = sorted(set(values))
         elif all(values):
             schema["minLength"] = 1
-    elif json_type in ("integer", "number") and all(value >= 0 for value in values):
+    elif json_type == "number" and all(value >= 0 for value in values):
         schema["minimum"] = 0
     return schema
 
@@ -208,7 +212,7 @@ def _looks_like_enum(values: list[str]) -> bool:
     distinct = set(values)
     return (
         len(values) >= ENUM_MIN_OBSERVATIONS
-        and len(distinct) <= ENUM_MAX_VALUES
+        and 2 <= len(distinct) <= ENUM_MAX_VALUES
         and len(values) >= 2 * len(distinct)
-        and not any(char.isspace() for value in distinct for char in value)
+        and all(_ENUM_VALUE.fullmatch(value) for value in distinct)
     )

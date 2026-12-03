@@ -6,3 +6,4 @@ __pycache__/
 dist/
 # Working output of the quickstart (exchanges, model, generated suite, reports).
 build/
+.DS_Store

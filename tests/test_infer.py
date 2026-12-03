@@ -37,10 +37,12 @@ def test_id_like_segments_become_placeholders(path, template):
 def test_scalar_types():
     assert infer_schema([True, False]) == {"type": "boolean"}
     assert infer_schema([None]) == {"type": "null"}
-    assert infer_schema([3, -1]) == {"type": "integer"}
+    assert infer_schema([3, -1]) == {"type": "number"}
 
 
-def test_integers_and_floats_merge_into_number():
+def test_whole_numbers_are_not_assumed_to_be_integers():
+    # A price recorded as 8 may legitimately come back as 8.5 next time.
+    assert infer_schema([8, 18]) == {"type": "number", "minimum": 0}
     assert infer_schema([1, 2.5]) == {"type": "number", "minimum": 0}
 
 
@@ -60,7 +62,7 @@ def test_fields_present_in_every_sample_are_required():
 def test_lists_that_were_never_empty_must_stay_non_empty():
     assert infer_schema([[1], [2, 3]]) == {
         "type": "array",
-        "items": {"type": "integer", "minimum": 0},
+        "items": {"type": "number", "minimum": 0},
         "minItems": 1,
     }
     assert "minItems" not in infer_schema([[1], []])
@@ -82,9 +84,21 @@ def test_repeating_single_word_strings_become_an_enum():
     [
         ["paid", "shipped", "paid"],
         ["a", "b", "c", "a", "b", "c", "d"],
+        ["EUR", "EUR", "EUR", "EUR"],
         ["Ada Lovelace", "Ada Lovelace", "Alan Turing", "Alan Turing"],
+        ["ada@example.com", "ada@example.com", "alan@example.com", "alan@example.com"],
+        ["2026-11-02", "2026-11-02", "2026-11-03", "2026-11-03"],
+        ["a" * 33, "a" * 33, "b" * 33, "b" * 33],
     ],
-    ids=["too-few-observations", "values-barely-repeat", "free-text"],
+    ids=[
+        "too-few-observations",
+        "values-barely-repeat",
+        "a-constant",
+        "names",
+        "emails",
+        "dates",
+        "tokens",
+    ],
 )
 def test_enums_need_strong_evidence(values):
     assert "enum" not in infer_schema(values)
@@ -109,10 +123,16 @@ def test_exchanges_are_grouped_by_endpoint_and_status():
     assert model.endpoints[0].responses[0].examples[0].target == "/orders?status=paid"
 
 
-def test_identical_exchanges_count_once():
-    model = infer_model([call("/orders/1", body={"id": 1})] * 3)
+def test_repeated_identical_calls_are_counted_but_are_not_extra_evidence():
+    paid = call("/orders/1", body={"status": "paid"})
+    shipped = call("/orders/2", body={"status": "shipped"})
 
-    assert model.endpoints[0].responses[0].observations == 1
+    shape = infer_model([paid] * 4 + [shipped] * 4).endpoints[0].responses[0]
+
+    assert shape.observations == 8
+    assert [example.target for example in shape.examples] == ["/orders/1", "/orders/2"]
+    # Two distinct bodies are too little evidence for an enum, however often they repeat.
+    assert "enum" not in shape.body_schema["properties"]["status"]
 
 
 def test_replayed_examples_are_capped():
@@ -142,6 +162,9 @@ def test_the_example_traffic_yields_the_expected_model(example_har):
     order = model.endpoints[0].responses[0].body_schema["items"]
     assert order["properties"]["status"]["enum"] == ["paid", "pending", "shipped"]
     assert order["properties"]["items"]["minItems"] == 1
+    assert order["properties"]["total"] == {"type": "number", "minimum": 0}
+    # Every order was in EUR, but one repeated value is a constant, not an enum.
+    assert order["properties"]["currency"] == {"type": "string", "minLength": 1}
     assert "created_at" in order["required"]
 
 

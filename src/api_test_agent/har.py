@@ -1,17 +1,19 @@
 """Import HAR files and normalise their entries into simple exchange records.
 
-HAR ("HTTP Archive") is the format exported by browser dev tools, Postman,
-Playwright and most proxies. Only JSON API calls are kept; everything else
-(HTML pages, scripts, images, ...) is skipped and counted, so it is clear what
-was left out and why.
+HAR ("HTTP Archive") is the format exported by browser dev tools, Playwright and
+proxies such as Charles, Fiddler or mitmproxy. Only JSON API calls are kept;
+everything else (HTML pages, scripts, images, ...) is skipped and counted, so it
+is clear what was left out and why.
 """
 
 import base64
 import binascii
 import json
+import math
 from collections import Counter
 from pathlib import Path
-from urllib.parse import urlsplit
+from typing import NoReturn
+from urllib.parse import SplitResult, urlsplit
 
 from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
 from pydantic.alias_generators import to_camel
@@ -20,8 +22,10 @@ from pydantic.alias_generators import to_camel
 class Exchange(BaseModel):
     """One recorded API call: the request that was sent and the response that came back.
 
-    Headers and cookies are deliberately not kept, so credentials captured in a
-    recording can never leak into generated tests.
+    Headers, cookies and any ``user:password@`` part of the URL are not kept,
+    because they usually carry credentials. Query strings and request bodies are
+    kept exactly as recorded so they can be replayed, which means a recording
+    should be checked for secrets before tests generated from it are committed.
     """
 
     method: str
@@ -83,20 +87,25 @@ class _HarFile(_HarModel):
     log: _HarLog
 
 
-def load_har(path: Path, base_url: str | None = None) -> ImportResult:
-    """Read a HAR file and keep its JSON API calls (optionally only those under ``base_url``)."""
-    return parse_har(json.loads(path.read_text(encoding="utf-8-sig")), base_url)
+def load_har(path: Path, origin: str | None = None) -> ImportResult:
+    """Read a HAR file and keep its JSON API calls, optionally only those to ``origin``."""
+    return parse_har(json.loads(path.read_text(encoding="utf-8-sig")), origin)
 
 
-def parse_har(data: object, base_url: str | None = None) -> ImportResult:
-    """Normalise the JSON API calls in an already-parsed HAR document."""
+def parse_har(data: object, origin: str | None = None) -> ImportResult:
+    """Normalise the JSON API calls in an already-parsed HAR document.
+
+    ``origin`` (``scheme://host[:port]``) keeps only calls to that server, which
+    is useful for browser recordings that also contain analytics and CDN traffic.
+    """
+    wanted = _normalise_origin(origin) if origin is not None else None
     har = _HarFile.model_validate(data)
     exchanges: list[Exchange] = []
     skipped: Counter[str] = Counter()
     for entry in har.log.entries:
         try:
-            if base_url is not None and not _is_under(entry.request.url, base_url):
-                raise _Skip("outside the base URL")
+            if wanted is not None and _origin(urlsplit(entry.request.url)) != wanted:
+                raise _Skip("different origin")
             exchanges.append(_to_exchange(entry))
         except _Skip as skip:
             skipped[str(skip)] += 1
@@ -130,13 +139,25 @@ def _to_exchange(entry: _HarEntry) -> Exchange:
     url = urlsplit(request.url)
     return Exchange(
         method=request.method.upper(),
-        origin=f"{url.scheme}://{url.netloc}",
+        origin=_origin(url),
         path=url.path or "/",
         query=url.query,
         status=response.status,
         request_body=request_body,
         response_body=response_body,
     )
+
+
+def _origin(url: SplitResult) -> str:
+    """``scheme://host[:port]``, without any ``user:password@`` part."""
+    return f"{url.scheme}://{url.netloc.rpartition('@')[2]}"
+
+
+def _normalise_origin(origin: str) -> str:
+    url = urlsplit(origin)
+    if not url.scheme or not url.netloc or url.path.strip("/") or url.query:
+        raise ValueError(f"an origin looks like https://api.example.com, not {origin!r}")
+    return _origin(url)
 
 
 def _is_json(mime_type: str) -> bool:
@@ -157,11 +178,22 @@ def _content_text(content: _HarContent) -> str:
 
 def _parse_json(text: str, side: str) -> JsonValue:
     try:
-        return json.loads(text)
-    except json.JSONDecodeError as error:
+        value = json.loads(text, parse_constant=_reject_constant, parse_float=_finite_float)
+        # A lone surrogate such as "\ud800" parses, but cannot be written as UTF-8.
+        json.dumps(value, ensure_ascii=False).encode()
+    except ValueError as error:  # JSONDecodeError and UnicodeEncodeError are ValueErrors
         raise _Skip(f"invalid JSON {side} body") from error
+    return value
 
 
-def _is_under(url: str, base_url: str) -> bool:
-    base = base_url.rstrip("/")
-    return url == base or url.startswith((base + "/", base + "?"))
+# Python's json module accepts NaN, Infinity and overflowing numbers such as
+# 1e999, but none of them is valid JSON or can be written back out.
+def _reject_constant(name: str) -> NoReturn:
+    raise ValueError(f"{name} is not valid JSON")
+
+
+def _finite_float(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError(f"{text} is too large for a float")
+    return value

@@ -13,22 +13,40 @@ from api_test_agent.mutate import (
 from demo_api.faults import FAULTS
 
 
-def test_a_fault_is_killed_when_a_test_fails_and_survives_otherwise(example_suite):
-    faults = {name: FAULTS[name] for name in ("missing_field", "wrong_total")}
-
-    report = measure_kill_rate(example_suite, DEMO_APP, faults)
+def test_the_example_suite_kills_six_of_the_eight_demo_faults(example_suite):
+    """The kill table shown in the README. If this changes, update the README too."""
+    report = measure_kill_rate(example_suite, DEMO_APP, FAULTS)
 
     assert report.tests == 13
-    assert [(result.fault, result.killed) for result in report.results] == [
-        ("missing_field", True),
-        ("wrong_total", False),
-    ]
-    assert "test_orders::test_get_orders_returns_200" in report.results[0].failed_tests
-    assert report.kill_rate == 0.5
+    assert {result.fault: len(result.failed_tests) for result in report.results} == {
+        "wrong_status": 1,
+        "missing_field": 5,
+        "wrong_type": 5,
+        "bad_enum": 1,
+        "empty_list": 3,
+        "slow_response": 3,
+        "wrong_total": 0,
+        "ignored_filter": 0,
+    }
+    assert report.kill_rate == 0.75
+
+
+def test_faults_set_in_the_shell_do_not_leak_into_the_baseline(example_suite, monkeypatch):
+    monkeypatch.setenv("FAULTS", "missing_field")
+
+    report = measure_kill_rate(example_suite, DEMO_APP, {"wrong_status": FAULTS["wrong_status"]})
+
+    assert report.tests == 13
+    assert report.results[0].failed_tests == ["test_api_orders::test_post_orders_returns_201"]
+
+
+def test_at_least_one_fault_is_needed(example_suite):
+    with pytest.raises(ValueError, match="at least one fault"):
+        measure_kill_rate(example_suite, DEMO_APP, {})
 
 
 def test_no_kill_rate_is_measured_when_the_baseline_fails(example_suite):
-    module = example_suite / "test_orders.py"
+    module = example_suite / "test_api_orders.py"
     module.write_text(module.read_text().replace("== 201", "== 299"))
 
     with pytest.raises(BaselineFailedError, match="1 failed"):
