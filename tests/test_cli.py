@@ -1,4 +1,5 @@
 import json
+import re
 
 from typer.testing import CliRunner
 
@@ -6,6 +7,13 @@ from api_test_agent.cli import DEMO_APP, app
 from api_test_agent.mutate import serve_app
 
 cli = CliRunner()
+
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def plain(text: str) -> str:
+    """Drop terminal styling: Typer forces coloured output on GitHub Actions."""
+    return ANSI_ESCAPE.sub("", text)
 
 
 def test_each_stage_writes_the_file_the_next_one_reads(tmp_path, example_har):
@@ -114,7 +122,7 @@ def test_run_needs_a_target(example_suite, monkeypatch):
     result = cli.invoke(app, ["run", str(example_suite)])
 
     assert result.exit_code != 0
-    assert "--base-url" in result.output
+    assert "--base-url" in plain(result.output)
 
 
 def test_mutate_explains_how_to_install_the_demo_api(example_suite, monkeypatch):
