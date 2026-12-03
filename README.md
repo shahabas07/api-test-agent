@@ -1,5 +1,7 @@
 # api-test-agent
 
+[![CI](https://github.com/shahabas07/api-test-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/shahabas07/api-test-agent/actions/workflows/ci.yml)
+
 Turn recorded API traffic into a pytest regression suite, then prove the suite catches bugs.
 
 ## Why
