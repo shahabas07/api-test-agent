@@ -1,4 +1,4 @@
-"""Command-line interface for the pipeline: import -> infer -> generate -> run.
+"""Command-line interface for the pipeline: import -> infer -> generate -> run (-> mutate).
 
 Each stage reads the file the previous stage wrote, so every step can be inspected.
 """
@@ -11,7 +11,11 @@ import typer
 from api_test_agent.generate import DEFAULT_MAX_LATENCY_MS, generate_suite, write_suite
 from api_test_agent.har import load_exchanges, load_har, save_exchanges
 from api_test_agent.infer import infer_model, load_model, save_model
+from api_test_agent.mutate import BaselineFailedError, measure_kill_rate, render_kill_table
 from api_test_agent.runner import render_report, run_suite
+from demo_api.faults import FAULTS, parse_faults
+
+DEMO_APP = "demo_api.app:app"
 
 app = typer.Typer(
     help="Turn recorded API traffic into a pytest regression suite, then check what it catches.",
@@ -88,6 +92,31 @@ def run(
     typer.echo(f"{result.summary()} against {base_url}. Report: {report}")
     if not result.ok:
         raise typer.Exit(1)
+
+
+@app.command()
+def mutate(
+    suite_dir: SuiteDir,
+    fault: Annotated[
+        list[str] | None,
+        typer.Option(help="A demo API fault to inject; repeat for several. Default: all."),
+    ] = None,
+) -> None:
+    """Measure the suite's fault-detection (kill) rate against the demo API.
+
+    The demo API is started once without faults, where the suite must pass, and
+    then once per fault. A fault is killed when at least one test fails.
+    """
+    try:
+        selected = parse_faults(",".join(fault)) if fault else FAULTS.keys()
+    except ValueError as error:
+        _fail(str(error))
+    faults = {name: description for name, description in FAULTS.items() if name in selected}
+    try:
+        report = measure_kill_rate(suite_dir, DEMO_APP, faults)
+    except BaselineFailedError as error:
+        _fail(str(error))
+    typer.echo(render_kill_table(report))
 
 
 def _fail(message: str) -> NoReturn:

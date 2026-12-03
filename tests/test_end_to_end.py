@@ -1,8 +1,10 @@
 """The whole pipeline against the real demo API: recorded traffic in, a working suite out."""
 
+from api_test_agent.cli import DEMO_APP
 from api_test_agent.generate import generate_suite
 from api_test_agent.har import load_har
 from api_test_agent.infer import infer_model
+from api_test_agent.mutate import serve_app
 from api_test_agent.runner import run_suite
 
 
@@ -13,8 +15,8 @@ def test_the_suite_passes_against_the_api_it_was_recorded_from(example_suite, de
     assert result.passed == 13
 
 
-def test_the_suite_fails_when_the_api_regresses(example_suite, start_demo_api):
-    with start_demo_api("missing_field") as base_url:
+def test_the_suite_fails_when_the_api_regresses(example_suite):
+    with serve_app(DEMO_APP, env={"FAULTS": "missing_field"}) as base_url:
         result = run_suite(example_suite, base_url, quiet=True)
 
     failures = {case.name: case.message for case in result.cases if case.outcome == "failed"}

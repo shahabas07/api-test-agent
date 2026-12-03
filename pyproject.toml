@@ -31,7 +31,7 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-# demo_api is packaged too, so tests and examples can import it from any directory.
+# demo_api is packaged too, so tests, examples and `mutate` can import it from anywhere.
 packages = ["src/api_test_agent", "demo_api"]
 
 [tool.pytest.ini_options]
