@@ -1,0 +1,374 @@
+{
+  "GET /orders 200": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "customer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "paid",
+            "pending",
+            "shipped"
+          ]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "product_id": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "unit_price": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "product_id",
+              "quantity",
+              "unit_price"
+            ]
+          },
+          "minItems": 1
+        },
+        "total": {
+          "type": "number",
+          "minimum": 0
+        },
+        "currency": {
+          "type": "string",
+          "enum": [
+            "EUR"
+          ]
+        },
+        "created_at": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "customer",
+        "status",
+        "items",
+        "total",
+        "currency",
+        "created_at"
+      ]
+    },
+    "minItems": 1
+  },
+  "POST /orders 201": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "customer": {
+        "type": "string",
+        "minLength": 1
+      },
+      "status": {
+        "type": "string",
+        "minLength": 1
+      },
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "product_id": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "quantity": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unit_price": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "product_id",
+            "quantity",
+            "unit_price"
+          ]
+        },
+        "minItems": 1
+      },
+      "total": {
+        "type": "number",
+        "minimum": 0
+      },
+      "currency": {
+        "type": "string",
+        "minLength": 1
+      },
+      "created_at": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "id",
+      "customer",
+      "status",
+      "items",
+      "total",
+      "currency",
+      "created_at"
+    ]
+  },
+  "POST /orders 422": {
+    "type": "object",
+    "properties": {
+      "detail": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "minLength": 1
+            },
+            "loc": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                ]
+              },
+              "minItems": 1
+            },
+            "msg": {
+              "type": "string",
+              "minLength": 1
+            },
+            "input": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ctx": {
+              "type": "object",
+              "properties": {
+                "gt": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "gt"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "loc",
+            "msg",
+            "input",
+            "ctx"
+          ]
+        },
+        "minItems": 1
+      }
+    },
+    "required": [
+      "detail"
+    ]
+  },
+  "GET /orders/{id} 200": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "customer": {
+        "type": "string",
+        "minLength": 1
+      },
+      "status": {
+        "type": "string",
+        "minLength": 1
+      },
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "product_id": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "quantity": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unit_price": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "product_id",
+            "quantity",
+            "unit_price"
+          ]
+        },
+        "minItems": 1
+      },
+      "total": {
+        "type": "number",
+        "minimum": 0
+      },
+      "currency": {
+        "type": "string",
+        "minLength": 1
+      },
+      "created_at": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "id",
+      "customer",
+      "status",
+      "items",
+      "total",
+      "currency",
+      "created_at"
+    ]
+  },
+  "GET /orders/{id} 404": {
+    "type": "object",
+    "properties": {
+      "detail": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "detail"
+    ]
+  },
+  "GET /products 200": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "kitchen",
+            "mugs",
+            "supplies"
+          ]
+        },
+        "price": {
+          "type": "number",
+          "minimum": 0
+        },
+        "currency": {
+          "type": "string",
+          "enum": [
+            "EUR"
+          ]
+        },
+        "in_stock": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "category",
+        "price",
+        "currency",
+        "in_stock"
+      ]
+    },
+    "minItems": 1
+  },
+  "GET /products/{id} 200": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1
+      },
+      "category": {
+        "type": "string",
+        "minLength": 1
+      },
+      "price": {
+        "type": "number",
+        "minimum": 0
+      },
+      "currency": {
+        "type": "string",
+        "minLength": 1
+      },
+      "in_stock": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "category",
+      "price",
+      "currency",
+      "in_stock"
+    ]
+  },
+  "GET /products/{id} 404": {
+    "type": "object",
+    "properties": {
+      "detail": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "detail"
+    ]
+  }
+}

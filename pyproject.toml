@@ -7,15 +7,21 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Shahabas Aman" }]
 requires-python = ">=3.12"
+# pytest, httpx2 and jsonschema are what generated suites need; `run` executes them.
 dependencies = [
+    "httpx2>=2.17",
+    "jsonschema>=4.26",
     "pydantic>=2.14",
+    "pytest>=9.2",
+    "typer>=0.29",
 ]
+
+[project.scripts]
+api-test-agent = "api_test_agent.cli:app"
 
 [dependency-groups]
 dev = [
     "fastapi>=0.165",
-    "httpx2>=2.17",
-    "pytest>=9.2",
     "ruff>=0.17",
     "uvicorn>=0.55",
 ]
@@ -25,7 +31,7 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-# demo_api ships alongside the tool so `mutate` can start it and read its fault list.
+# demo_api is packaged too, so tests and examples can import it from any directory.
 packages = ["src/api_test_agent", "demo_api"]
 
 [tool.pytest.ini_options]
