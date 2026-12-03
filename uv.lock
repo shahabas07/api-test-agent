@@ -37,6 +37,9 @@ wheels = [
 name = "api-test-agent"
 version = "0.1.0"
 source = { editable = "." }
+dependencies = [
+    { name = "pydantic" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -48,6 +51,7 @@ dev = [
 ]
 
 [package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.14" }]
 
 [package.metadata.requires-dev]
 dev = [
